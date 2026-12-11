@@ -1,186 +1,178 @@
-import { useState, useEffect } from 'react';
-
-interface ParkingSpot {
-  id: number;
-  isOccupied: boolean;
-  timeLeft: number; // сколько секунд осталось
-}
+import { useState, useEffect, useRef } from 'react';
 
 export function ParkingSimulatorPage() {
-  // --- НАСТРОЙКИ ---
-  const COST_PER_SPOT = 20; // руб/сек
-  const INCOME_PER_CAR = 300; // руб
-  const SPOT_CREATION_COST = 100; // руб
-  
-  // Состояния
-  const [totalSpots, setTotalSpots] = useState(3); // начальное кол-во мест
-  const [spots, setSpots] = useState<ParkingSpot[]>([]);
-  const [servedCars, setServedCars] = useState(0);
-  const [rejectedCars, setRejectedCars] = useState(0);
-  const [timeElapsed, setTimeElapsed] = useState(0); // общее время в секундах
+  const SETTINGS = {
+    spotsCount: 3, minParkTime: 5, maxParkTime: 10,
+    spotCreationCost: 100, spotMaintenanceCost: 20, ratePerSecond: 40,
+    maxQueueLength: 5, maxWaitTime: 10,
+    normalDuration: 60, peakDuration: 30, normalInterval: 3, peakInterval: 1,
+    totalDuration: 300, isPeakEnabled: true,
+  };
 
-  // Инициализация мест при изменении totalSpots
+  const [, forceRender] = useState(0);
+  const [isRunning, setIsRunning] = useState(false);
+
+  const sim = useRef({
+    time: 0,
+    spots: Array(3).fill(null).map((_, i) => ({ id: i + 1, isOccupied: false, timeLeft: 0, totalTime: 0 })),
+    queue: [] as any[],
+    mode: 'normal' as 'normal' | 'peak',
+    modeTimeLeft: 60,
+    lastArrivalTime: 0,
+    accepted: 0,
+    completed: 0,
+    rejected: 0,
+    leftWait: 0,
+    income: 0,
+    totalWaitTime: 0,
+    carsFromQueue: 0,
+    maxQ: 0,
+  });
+
   useEffect(() => {
-    setSpots((prev) => {
-      const currentCount = prev.length;
-      if (currentCount === totalSpots) return prev;
+    if (!isRunning) return;
+
+    const timer = setInterval(() => {
+      const s = sim.current;
       
-      if (currentCount < totalSpots) {
-        // Добавляем новые места
-        const newSpots = [...prev];
-        for (let i = currentCount; i < totalSpots; i++) {
-          newSpots.push({ id: i + 1, isOccupied: false, timeLeft: 0 });
-        }
-        return newSpots;
-      } else {
-        // Убираем лишние места (на случай уменьшения)
-        return prev.slice(0, totalSpots);
+      s.time += 1;
+      if (s.time >= SETTINGS.totalDuration) {
+        setIsRunning(false);
+        return;
       }
-    });
-  }, [totalSpots]);
 
-  // Главный таймер (1 тик = 1 секунда)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTimeElapsed((t) => t + 1);
-
-      // 1. Уменьшаем время парковки у занятых мест
-      setSpots((prevSpots) => {
-        let justFreed = 0;
-        const updatedSpots = prevSpots.map((spot) => {
-          if (spot.isOccupied && spot.timeLeft > 0) {
-            const newTimeLeft = spot.timeLeft - 1;
-            if (newTimeLeft === 0) {
-              justFreed++;
-              return { ...spot, isOccupied: false, timeLeft: 0 };
-            }
-            return { ...spot, timeLeft: newTimeLeft };
+      // 1. Выезды и оплата
+      s.spots.forEach(spot => {
+        if (spot.isOccupied) {
+          if (spot.timeLeft <= 1) {
+            s.income += spot.totalTime * SETTINGS.ratePerSecond;
+            s.completed++;
+            spot.isOccupied = false;
+            spot.timeLeft = 0;
+            spot.totalTime = 0;
+          } else {
+            spot.timeLeft -= 1;
           }
-          return spot;
-        });
-
-        // Начисляем доход за только что уехавших
-        if (justFreed > 0) {
-          setServedCars((c) => c + justFreed);
         }
-
-        // 2. Приезжает новая машина (каждую секунду)
-        const freeSpotIndex = updatedSpots.findIndex((s) => !s.isOccupied);
-        
-        if (freeSpotIndex !== -1) {
-          // Есть свободное место — паркуем
-          const duration = Math.floor(Math.random() * 6) + 5; // 5-10 секунд
-          updatedSpots[freeSpotIndex] = {
-            ...updatedSpots[freeSpotIndex],
-            isOccupied: true,
-            timeLeft: duration,
-          };
-        } else {
-          // Нет мест — отказ
-          setRejectedCars((r) => r + 1);
-        }
-
-        return updatedSpots;
       });
+
+      // 2. Заезд из очереди
+      let freeIdx = s.spots.findIndex(sp => !sp.isOccupied);
+      while (freeIdx !== -1 && s.queue.length > 0) {
+        const car = s.queue.shift();
+        const parkTime = Math.floor(Math.random() * 6) + 5;
+        s.spots[freeIdx] = { ...s.spots[freeIdx], isOccupied: true, timeLeft: parkTime, totalTime: parkTime };
+        s.accepted++;
+        s.totalWaitTime += car.waitTime;
+        s.carsFromQueue++;
+        freeIdx = s.spots.findIndex(sp => !sp.isOccupied);
+      }
+
+      // 3. Уход из очереди
+      s.queue = s.queue.filter(car => {
+        if (car.waitTime >= SETTINGS.maxWaitTime) {
+          s.leftWait++;
+          return false;
+        }
+        car.waitTime += 1;
+        return true;
+      });
+
+      // 4. Приезд новой машины
+      const interval = s.mode === 'peak' ? SETTINGS.peakInterval : SETTINGS.normalInterval;
+      if (s.time - s.lastArrivalTime >= interval) {
+        s.lastArrivalTime = s.time;
+        const freeSpot = s.spots.findIndex(sp => !sp.isOccupied);
+        if (freeSpot !== -1) {
+          const parkTime = Math.floor(Math.random() * 6) + 5;
+          s.spots[freeSpot] = { ...s.spots[freeSpot], isOccupied: true, timeLeft: parkTime, totalTime: parkTime };
+          s.accepted++;
+        } else {
+          if (s.queue.length < SETTINGS.maxQueueLength) {
+            s.queue.push({ id: Date.now() + Math.random(), waitTime: 0 });
+            s.maxQ = Math.max(s.maxQ, s.queue.length);
+          } else {
+            s.rejected++;
+          }
+        }
+      }
+
+      // 5. Смена режима (часы пик)
+      if (SETTINGS.isPeakEnabled) {
+        s.modeTimeLeft -= 1;
+        if (s.modeTimeLeft <= 0) {
+          if (s.mode === 'normal') {
+            s.mode = 'peak';
+            s.modeTimeLeft = SETTINGS.peakDuration;
+          } else {
+            s.mode = 'normal';
+            s.modeTimeLeft = SETTINGS.normalDuration;
+          }
+        }
+      }
+
+      forceRender(prev => prev + 1);
     }, 1000);
 
-    return () => clearInterval(interval);
-  }, []);
+    return () => clearInterval(timer);
+  }, [isRunning]);
 
-  // --- РАСЧЕТЫ ---
-  const occupiedCount = spots.filter((s) => s.isOccupied).length;
-  const totalServed = servedCars;
-  const totalRejected = rejectedCars;
-  const totalRequests = totalServed + totalRejected;
-  const loadPercent = totalRequests === 0 ? 0 : Math.round((totalServed / totalRequests) * 100);
-
-  // Финансы
-  const income = totalServed * INCOME_PER_CAR;
-  // Затраты: создание мест (разово) + содержание (каждую секунду за все места)
-  const creationCost = totalSpots * SPOT_CREATION_COST;
-  const maintenanceCost = timeElapsed * totalSpots * COST_PER_SPOT;
-  const totalCost = creationCost + maintenanceCost;
-  const profit = income - totalCost;
-
-  // Функция для сброса симуляции
-  const resetSimulation = () => {
-    setTotalSpots(3);
-    setSpots([]);
-    setServedCars(0);
-    setRejectedCars(0);
-    setTimeElapsed(0);
-  };
+  const s = sim.current;
+  const totalCost = (SETTINGS.spotCreationCost * SETTINGS.spotsCount) + (SETTINGS.spotMaintenanceCost * SETTINGS.spotsCount * s.time);
+  const profit = s.income - totalCost;
+  const avgWait = s.carsFromQueue > 0 ? (s.totalWaitTime / s.carsFromQueue).toFixed(1) : 0;
 
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', color: 'white' }}>
-      <h2>Симулятор парковки</h2>
+      <h2>Симулятор парковки (ЛР7)</h2>
       
-      {/* Панель управления */}
-      <div style={{ marginBottom: '20px', padding: '15px', background: '#333', borderRadius: '8px' }}>
-        <p>Количество мест: <strong>{totalSpots}</strong></p>
-        <button onClick={() => setTotalSpots((n) => n + 1)} style={{ marginRight: '10px' }}>Добавить место (+100 руб)</button>
-        <button onClick={resetSimulation} style={{ background: 'red' }}>Сбросить симуляцию</button>
+      <div style={{ marginBottom: '20px' }}>
+        <button onClick={() => setIsRunning(!isRunning)} style={{ padding: '10px 20px', fontSize: '16px', background: isRunning ? 'red' : 'green', color: 'white', border: 'none', borderRadius: '5px', cursor: 'pointer' }}>
+          {isRunning ? 'Пауза' : 'Запустить симуляцию'}
+        </button>
+        <span style={{ marginLeft: '20px' }}>Время: {s.time} сек</span>
       </div>
 
-      {/* Статистика */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '20px' }}>
-        <div style={{ background: '#444', padding: '10px', borderRadius: '5px' }}>
-          <div>Обслужено:</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold' }}>{totalServed}</div>
-        </div>
-        <div style={{ background: '#444', padding: '10px', borderRadius: '5px' }}>
-          <div>Отказов:</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: 'red' }}>{totalRejected}</div>
-        </div>
-        <div style={{ background: '#444', padding: '10px', borderRadius: '5px' }}>
-          <div>Загруженность:</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: 'yellow' }}>{loadPercent}%</div>
-        </div>
-        <div style={{ background: '#444', padding: '10px', borderRadius: '5px' }}>
-          <div>Время (сек):</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold' }}>{timeElapsed}</div>
-        </div>
+        <div style={{ background: '#333', padding: '10px', borderRadius: '5px' }}>Режим: <strong>{s.mode === 'peak' ? 'Час пик' : 'Обычный'}</strong></div>
+        <div style={{ background: '#333', padding: '10px', borderRadius: '5px' }}>Принято: <strong>{s.accepted}</strong></div>
+        <div style={{ background: '#333', padding: '10px', borderRadius: '5px' }}>Завершили: <strong>{s.completed}</strong></div>
+        <div style={{ background: '#333', padding: '10px', borderRadius: '5px' }}>Прибыль: <strong style={{ color: profit >= 0 ? 'lightgreen' : 'red' }}>{profit} ₽</strong></div>
       </div>
 
-      {/* Финансы */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '20px', padding: '15px', background: '#222', borderRadius: '8px' }}>
-        <div>
-          <div>Доход:</div>
-          <div style={{ fontSize: '20px', color: 'lightgreen' }}>{income} ₽</div>
-        </div>
-        <div>
-          <div>Затраты:</div>
-          <div style={{ fontSize: '20px', color: 'lightcoral' }}>{totalCost} ₽</div>
-        </div>
-        <div>
-          <div>Чистая прибыль:</div>
-          <div style={{ fontSize: '20px', fontWeight: 'bold', color: profit >= 0 ? 'lightgreen' : 'red' }}>{profit} ₽</div>
-        </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '20px', background: '#222', padding: '15px', borderRadius: '8px' }}>
+        <div>Доход: <strong style={{color: 'lightgreen'}}>{s.income} ₽</strong></div>
+        <div>Затраты: <strong style={{color: 'lightcoral'}}>{totalCost} ₽</strong></div>
+        <div>Среднее ожидание: <strong>{avgWait} сек</strong></div>
       </div>
 
-      {/* Список мест */}
-      <h3>Парковочные места</h3>
+      <div style={{ marginBottom: '20px' }}>
+        <h3>Очередь ({s.queue.length}/{SETTINGS.maxQueueLength})</h3>
+        {s.queue.length === 0 ? <p>Очередь пуста</p> : (
+          <div style={{ display: 'flex', gap: '10px' }}>
+            {s.queue.map((car, i) => (
+              <div key={i} style={{ background: '#555', padding: '5px 10px', borderRadius: '5px' }}>
+                Ждет: {car.waitTime} сек
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <h3>Места</h3>
       <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-        {spots.map((spot) => (
-          <div 
-            key={spot.id}
-            style={{
-              width: '120px',
-              padding: '15px',
-              textAlign: 'center',
-              borderRadius: '8px',
-              background: spot.isOccupied ? '#8b0000' : '#006400', // Красный если занято, зеленый если свободно
-              border: '2px solid #fff'
-            }}
-          >
+        {s.spots.map((spot) => (
+          <div key={spot.id} style={{ width: '120px', padding: '15px', textAlign: 'center', borderRadius: '8px', background: spot.isOccupied ? '#8b0000' : '#006400', border: '2px solid #fff' }}>
             <div style={{ fontWeight: 'bold' }}>Место {spot.id}</div>
-            {spot.isOccupied ? (
-              <div style={{ marginTop: '5px' }}>Занято: {spot.timeLeft} сек</div>
-            ) : (
-              <div style={{ marginTop: '5px' }}>Свободно</div>
-            )}
+            {spot.isOccupied ? <div>Занято: {spot.timeLeft} сек</div> : <div>Свободно</div>}
           </div>
         ))}
+      </div>
+
+      <div style={{ marginTop: '20px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+        <div style={{ background: '#444', padding: '10px', borderRadius: '5px' }}>Отказы (въезд): <strong>{s.rejected}</strong></div>
+        <div style={{ background: '#444', padding: '10px', borderRadius: '5px' }}>Ушли из очереди: <strong>{s.leftWait}</strong></div>
+        <div style={{ background: '#444', padding: '10px', borderRadius: '5px' }}>Макс. очередь: <strong>{s.maxQ}</strong></div>
       </div>
     </div>
   );
