@@ -6,13 +6,10 @@ export interface Book {
   author: string;
 }
 
-export async function getBooks(): Promise<Book[]> {
+// Добавили параметр signal
+export async function getBooks(signal?: AbortSignal): Promise<Book[]> {
   const url = API_URL + '/books';
-  const response = await fetch(url, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-    },
-  });
+  const response = await fetch(url, { signal });
   
   if (!response.ok) {
     throw new Error('Ошибка при загрузке книг: ' + response.status);
@@ -23,6 +20,24 @@ export async function getBooks(): Promise<Book[]> {
   return json.results.slice(0, 3).map((item: any) => ({
     id: String(item.id),
     title: item.title,
-    author: item.authors.length > 0 ? item.authors[0].name : 'Автор неизвестен',
+    author: item.authors && item.authors.length > 0 ? item.authors[0].name : 'Автор неизвестен',
   }));
+}
+
+// Эту функцию пока не трогаем, она для Задания 3
+export async function getBookById(id: string): Promise<Book> {
+  const url = API_URL + '/books/' + id;
+  const response = await fetch(url);
+  
+  if (!response.ok) {
+    throw new Error('Книга не найдена (статус: ' + response.status + ')');
+  }
+
+  const json = await response.json();
+  
+  return {
+    id: String(json.id),
+    title: json.title,
+    author: json.authors && json.authors.length > 0 ? json.authors[0].name : 'Автор неизвестен',
+  };
 }

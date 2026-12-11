@@ -1,44 +1,45 @@
 import { useState, useEffect } from 'react';
-import { NewsCard } from '../components/NewsCard';
-import { fetchNewsMock } from '../mocks/newsMock';
 import { useFavorites } from '../context/FavoritesContext';
-import type { NewsItem } from '../types/news';
+import { getBooks, type Book } from '../api/booksApi';
 
 export function SavedPage() {
-  const [items, setItems] = useState<NewsItem[]>([]);
+  const [books, setBooks] = useState<Book[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  
-  // Берем избранное из контекста
-  const { favorites, addFavorite } = useFavorites();
+  const { favorites, removeFavorite } = useFavorites();
 
   useEffect(() => {
-    fetchNewsMock().then((data) => {
-      setItems(data);
+    // Загружаем все книги из API, чтобы отфильтровать избранные
+    getBooks().then((data) => {
+      setBooks(data);
       setIsLoading(false);
     });
   }, []);
 
-  // Фильтруем новости: оставляем только те, что в избранном
-  const savedNews = items.filter((item) => favorites.includes(item.id));
+  // Оставляем только те книги, которые есть в избранном
+  const savedBooks = books.filter((book) => favorites.includes(book.id));
+
+  if (isLoading) return <p>Загрузка...</p>;
 
   return (
     <div style={{ padding: '20px' }}>
-      <h2>Сохраненные новости</h2>
+      <h2>Избранные книги</h2>
       
-      {isLoading ? (
-        <p>Загрузка...</p>
-      ) : savedNews.length === 0 ? (
-        <p style={{ color: 'gray' }}>Вы пока ничего не сохранили.</p>
+      {savedBooks.length === 0 ? (
+        <p style={{ color: 'gray' }}>Вы пока ничего не добавили в избранное.</p>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '20px' }}>
-          {savedNews.map((item) => (
-            <NewsCard 
-              key={item.id} 
-              book={item} 
-              onAddFavorite={addFavorite} 
-            />
+        <ul>
+          {savedBooks.map((book) => (
+            <li key={book.id} style={{ marginBottom: '15px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <strong>{book.title}</strong> — {book.author}
+              <button 
+                onClick={() => removeFavorite(book.id)}
+                style={{ padding: '5px 10px', cursor: 'pointer', color: 'red', border: '1px solid #ccc', borderRadius: '4px', background: '#fff' }}
+              >
+                Удалить
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
