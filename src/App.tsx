@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { FavoritesProvider } from './context/FavoritesContext';
 import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
 import { NewsListPage } from './pages/NewsListPage';
@@ -10,25 +11,21 @@ import { NotFoundPage } from './pages/NotFoundPage';
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        {/* Общий макет с меню */}
-        <Route path="/" element={<Layout />}>
-          
-          {/* Дочерние страницы */}
-          <Route index element={<DashboardPage />} />
-          <Route path="news" element={<NewsListPage />} />
-          <Route path="news/new" element={<NewsFormPage />} />
-          <Route path="news/:id" element={<NewsDetailPage />} />
-          <Route path="analytics" element={<AnalyticsPage />} />
-          <Route path="saved" element={<SavedPage />} />
-          
-          {/* Страница 404 */}
-          <Route path="*" element={<NotFoundPage />} />
-          
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <FavoritesProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Layout />}>
+            <Route index element={<DashboardPage />} />
+            <Route path="news" element={<NewsListPage />} />
+            <Route path="news/new" element={<NewsFormPage />} />
+            <Route path="news/:id" element={<NewsDetailPage />} />
+            <Route path="analytics" element={<AnalyticsPage />} />
+            <Route path="saved" element={<SavedPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </FavoritesProvider>
   );
 }
 
