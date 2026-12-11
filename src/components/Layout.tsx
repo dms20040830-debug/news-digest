@@ -12,6 +12,9 @@ export function Layout() {
           <NavLink to="/news/new" style={({ isActive }) => ({ color: isActive ? '#61dafb' : 'white', textDecoration: 'none' })}>Добавить</NavLink>
           <NavLink to="/analytics" style={({ isActive }) => ({ color: isActive ? '#61dafb' : 'white', textDecoration: 'none' })}>Аналитика</NavLink>
           <NavLink to="/saved" style={({ isActive }) => ({ color: isActive ? '#61dafb' : 'white', textDecoration: 'none' })}>Сохраненное</NavLink>
+          
+          <NavLink to="/parking" style={({ isActive }) => ({ color: isActive ? '#61dafb' : 'white', textDecoration: 'none' })}>Парковка</NavLink>
+          <NavLink to="/parking" style={({ isActive }) => ({ color: isActive ? '#61dafb' : 'white', textDecoration: 'none' })}>Парковка</NavLink>
         </nav>
       </header>
 

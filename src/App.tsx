@@ -8,6 +8,7 @@ import { NewsFormPage } from './pages/NewsFormPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { SavedPage } from './pages/SavedPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { ParkingSimulatorPage } from './pages/ParkingSimulatorPage';
 
 function App() {
   return (
@@ -21,6 +22,10 @@ function App() {
             <Route path="news/:id" element={<NewsDetailPage />} />
             <Route path="analytics" element={<AnalyticsPage />} />
             <Route path="saved" element={<SavedPage />} />
+            
+            {/* ВОТ ЗДЕСЬ ДОЛЖЕН БЫТЬ МАРШРУТ ПАРКОВКИ */}
+            <Route path="parking" element={<ParkingSimulatorPage />} />
+            
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
