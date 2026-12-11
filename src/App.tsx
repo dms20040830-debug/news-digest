@@ -1,8 +1,35 @@
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
-import './App.css';
+import { NewsListPage } from './pages/NewsListPage';
+import { NewsDetailPage } from './pages/NewsDetailPage';
+import { NewsFormPage } from './pages/NewsFormPage';
+import { AnalyticsPage } from './pages/AnalyticsPage';
+import { SavedPage } from './pages/SavedPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 function App() {
-  return <DashboardPage />;
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Общий макет с меню */}
+        <Route path="/" element={<Layout />}>
+          
+          {/* Дочерние страницы */}
+          <Route index element={<DashboardPage />} />
+          <Route path="news" element={<NewsListPage />} />
+          <Route path="news/new" element={<NewsFormPage />} />
+          <Route path="news/:id" element={<NewsDetailPage />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
+          <Route path="saved" element={<SavedPage />} />
+          
+          {/* Страница 404 */}
+          <Route path="*" element={<NotFoundPage />} />
+          
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
 }
 
 export default App;
